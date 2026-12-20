@@ -99,8 +99,25 @@ docker compose --profile auto up -d collector              # 매시간 계속 (r
 
 - **실제 강수량 (기상청 ASOS, 2026-11-15 · 21 이틀):** 30개 지점 1440행 · **지점 번호 30개 모두 API 지점명과 일치** (예: 216 → 태백). 비 온 시간만 숫자(11-15 울산 4시간 9.4mm …), 나머지는 전부 **빈 값** · `0` 은 한 번도 없음 → 빈 값 = 무강수로 0.0 저장 (원래 값은 `rain_raw`)
 
+## 수집 현황 (자동 수집은 별도 레포)
+
+이 레포는 **코드만** 둔다. 실제 데이터는 비공개 레포 `aquaflow-data` 에 GitHub Actions 가 쌓는다 (`collect.yml`, 매시 23분 `collect --once`, 최근 12시간을 겹쳐 받아 빈틈을 메우고 `data/` 를 커밋).
+
+- 수질: 2026-11-22 01시 ~ 2026-12-12 09시, 45개 시계열(시설 × 용수 구분), 21,556행 (시계열당 약 479시간). 표시된 행은 7건뿐(기준 초과 4 · 잔류염소 미달 3).
+- 수위 · 강수량도 같은 레포의 `data/lake/curated_level/` · `curated_weather/` 에 쌓인다.
+- 받아 쓰려면 `aquaflow-data` 접근 권한이 필요하다: `git clone --depth 1 https://github.com/zeldaim/aquaflow-data`.
+
+### Windows 에서 ORC 읽기
+
+Docker 없이 Windows 에서 `pyarrow.orc` 로 읽으면 `Time zone file /usr/share/zoneinfo/GMT does not exist` 로 실패한다 (pyarrow 가 IANA 시간대 DB 를 못 찾음). tzdata 를 받아 `TZDIR` 로 알려 주면 읽힌다 (pyarrow 18.1 · Python 3.12 · Windows 11 에서 확인, 21,556행 변환).
+
+```bash
+python -m pip install --target ./tz tzdata
+TZDIR=./tz/tzdata/zoneinfo python <이 레포를 쓰는 쪽>/export_kwater_csv.py data/lake/curated out.csv
+```
+
 ## 다음
 
-- Open API 키로 자동 수집 돌리기 → 여러 정수장 · 며칠치 쌓기
-- 쌓인 데이터로 시설별 정상 변동 폭 → 급변 기준 · 이상 탐지 모델의 정상 학습 데이터
+- 쌓인 21일치로 시설별 정상 변동 폭을 정해 급변 기준을 바꾼다 (지금 기준 pH 1.0 · 탁도 0.3 은 실제 변동보다 수십 배 느슨하다). 시설별 기준선으로 위조를 잡는 시험은 reservoir-rtu-lab 3.44 에서 했고, 오탐 때문에 기준을 더 다듬어야 한다.
+- 이상 탐지 모델의 정상 학습 데이터로 쓰기 (격리 · 표시 규칙으로 걸러진 데이터라 오염 위험이 낮다).
 - 로드맵(`ORC_Pipeline_Project_Roadmap.md`) 2단계 나머지: 시설별 파티션 · 대량 처리
